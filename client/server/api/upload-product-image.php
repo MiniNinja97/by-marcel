@@ -1,4 +1,13 @@
-<?php
+<?php http_response_code(410);
+
+header("Content-Type: application/json; charset=UTF-8");
+
+echo json_encode([
+    "success" => false,
+    "message" => "Denna funktion är inte längre tillgänglig"
+]);
+
+exit;
 
 header("Access-Control-Allow-Origin: *");
 header("Access-Control-Allow-Methods: POST, OPTIONS");

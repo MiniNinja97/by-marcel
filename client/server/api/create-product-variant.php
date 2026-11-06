@@ -1,14 +1,47 @@
 <?php
 
 header("Content-Type: application/json; charset=UTF-8");
-header("Access-Control-Allow-Origin: *");
+
+// =========================================
+// CORS
+// =========================================
+
+$allowedOrigins = [
+    "https://www.bymarcel.se",
+    "https://bymarcel.se",
+    "https://test.bymarcel.se",
+    "http://localhost:5173"
+];
+
+$origin = $_SERVER["HTTP_ORIGIN"] ?? "";
+
+if (in_array($origin, $allowedOrigins, true)) {
+    header("Access-Control-Allow-Origin: " . $origin);
+    header("Vary: Origin");
+}
+
 header("Access-Control-Allow-Methods: POST, OPTIONS");
 header("Access-Control-Allow-Headers: Content-Type");
+header("Access-Control-Allow-Credentials: true");
 
 if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
     http_response_code(200);
     exit;
 }
+
+if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+    http_response_code(405);
+
+    echo json_encode([
+        "success" => false,
+        "message" => "Endast POST är tillåtet"
+    ]);
+
+    exit;
+}
+
+// Kräv inloggad administratör
+require_once __DIR__ . "/auth/require-admin.php";
 
 require_once __DIR__ . "/../config/db.php";
 
@@ -101,12 +134,13 @@ $productStmt = $conn->prepare("
 ");
 
 if (!$productStmt) {
+    error_log("create-product-variant.php: " . $conn->error);
+
     http_response_code(500);
 
     echo json_encode([
         "success" => false,
-        "message" => "Kunde inte förbereda produktkontrollen",
-        "error" => $conn->error
+        "message" => "Kunde inte förbereda produktkontrollen"
     ]);
 
     exit;
@@ -143,12 +177,13 @@ $variantStmt = $conn->prepare("
 ");
 
 if (!$variantStmt) {
+    error_log("create-product-variant.php: " . $conn->error);
+
     http_response_code(500);
 
     echo json_encode([
         "success" => false,
-        "message" => "Kunde inte förbereda variantkontrollen",
-        "error" => $conn->error
+        "message" => "Kunde inte förbereda variantkontrollen"
     ]);
 
     exit;
@@ -218,12 +253,13 @@ $stmt = $conn->prepare("
 ");
 
 if (!$stmt) {
+    error_log("create-product-variant.php: " . $conn->error);
+
     http_response_code(500);
 
     echo json_encode([
         "success" => false,
-        "message" => "Kunde inte förbereda varianten",
-        "error" => $conn->error
+        "message" => "Kunde inte förbereda varianten"
     ]);
 
     exit;
@@ -245,12 +281,13 @@ $stmt->bind_param(
 // -----------------------------------------
 
 if (!$stmt->execute()) {
+    error_log("create-product-variant.php: " . $stmt->error);
+
     http_response_code(500);
 
     echo json_encode([
         "success" => false,
-        "message" => "Kunde inte skapa varianten",
-        "error" => $stmt->error
+        "message" => "Kunde inte skapa varianten"
     ]);
 
     $stmt->close();

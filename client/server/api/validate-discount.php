@@ -1,7 +1,8 @@
 <?php
 
-error_reporting(E_ALL);
-ini_set("display_errors", 1);
+// Rabattkoder är tillfälligt inaktiverade.
+http_response_code(404);
+exit;
 
 header("Content-Type: application/json; charset=UTF-8");
 

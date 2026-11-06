@@ -62,8 +62,11 @@ if (
 }
 
 
-// Kontrollera e-postadressen
-if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+// Förhindra header injection
+if (
+    preg_match('/[\r\n]/', $email) ||
+    !filter_var($email, FILTER_VALIDATE_EMAIL)
+) {
     http_response_code(400);
 
     echo json_encode([
@@ -98,6 +101,12 @@ if (!array_key_exists($subject, $subjectNames)) {
 
 
 $subjectText = $subjectNames[$subject];
+
+// Kontrollera antal kontaktförsök innan mejlet skickas.
+require_once __DIR__ . "/../config/db.php";
+require_once __DIR__ . "/security/contact-rate-limit.php";
+
+checkContactRateLimit($conn);
 
 
 // Adressen som ska ta emot meddelandet

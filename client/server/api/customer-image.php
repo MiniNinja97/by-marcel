@@ -16,12 +16,7 @@ if (in_array($origin, $allowedOrigins, true)) {
 
 header("Vary: Origin");
 
-require_once __DIR__ . "/auth/session.php";
-
-if (empty($_SESSION["admin_user_id"])) {
-    http_response_code(401);
-    exit("Obehörig åtkomst");
-}
+require_once __DIR__ . "/auth/require-admin.php";
 
 $imageName = $_GET["file"] ?? "";
 

@@ -33,8 +33,8 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
     exit;
 }
 
+require_once __DIR__ . "/auth/require-admin.php";
 require_once __DIR__ . "/../config/db.php";
-require_once __DIR__ . "/auth/session.php";
 require_once __DIR__ . "/send-order-email.php";
 
 if ($_SERVER["REQUEST_METHOD"] !== "POST") {
@@ -62,38 +62,7 @@ if (!preg_match('/^application\/json(?:\s*;|$)/i', $contentType)) {
     exit;
 }
 
-// Endast administratörer med en aktiv session.
-$maxInactiveTime = 300;
 
-if (empty($_SESSION["admin_user_id"])) {
-    http_response_code(401);
-
-    echo json_encode([
-        "success" => false,
-        "message" => "Du måste vara inloggad som administratör"
-    ]);
-
-    exit;
-}
-
-if (
-    !isset($_SESSION["last_activity"]) ||
-    time() - $_SESSION["last_activity"] >= $maxInactiveTime
-) {
-    $_SESSION = [];
-    session_destroy();
-
-    http_response_code(401);
-
-    echo json_encode([
-        "success" => false,
-        "message" => "Sessionen har gått ut på grund av inaktivitet"
-    ]);
-
-    exit;
-}
-
-$_SESSION["last_activity"] = time();
 
 // Läs order-ID från anropet.
 $data = json_decode(file_get_contents("php://input"), true);

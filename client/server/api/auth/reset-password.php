@@ -118,217 +118,108 @@ $tokenHash = hash(
 
 
 // =========================================
-// HITTA GILTIG TOKEN
+// ÅTERSTÄLL LÖSENORD SÄKERT
 // =========================================
 
-$stmt = $conn->prepare("
-    SELECT
-        id,
-        admin_user_id,
-        expires_at,
-        used_at
-    FROM admin_password_resets
-    WHERE token_hash = ?
-    LIMIT 1
-");
+try {
+    $conn->begin_transaction();
 
-if (!$stmt) {
-    http_response_code(500);
+    // Lås tokenraden medan återställningen pågår.
+    $stmt = $conn->prepare("
+        SELECT id, admin_user_id, expires_at, used_at
+        FROM admin_password_resets
+        WHERE token_hash = ?
+        LIMIT 1
+        FOR UPDATE
+    ");
 
-    echo json_encode([
-        "success" => false,
-        "message" => "Serverfel"
-    ]);
+    $stmt->bind_param("s", $tokenHash);
+    $stmt->execute();
 
-    exit;
-}
+    $reset = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
 
-$stmt->bind_param(
-    "s",
-    $tokenHash
-);
+    // Kontrollera token innan lösenordet ändras.
+    if (!$reset || $reset["used_at"] !== null) {
+        $conn->rollback();
 
-$stmt->execute();
+        http_response_code(400);
+        echo json_encode([
+            "success" => false,
+            "message" => "Återställningslänken är ogiltig eller redan använd"
+        ]);
+        exit;
+    }
 
-$result = $stmt->get_result();
-$reset = $result->fetch_assoc();
+    if (strtotime($reset["expires_at"]) <= time()) {
+        $conn->rollback();
 
-$stmt->close();
+        http_response_code(400);
+        echo json_encode([
+            "success" => false,
+            "message" => "Återställningslänken har gått ut"
+        ]);
+        exit;
+    }
 
-
-// =========================================
-// TOKEN FINNS INTE
-// =========================================
-
-if (!$reset) {
-    http_response_code(400);
-
-    echo json_encode([
-        "success" => false,
-        "message" => "Återställningslänken är ogiltig"
-    ]);
-
-    exit;
-}
-
-
-// =========================================
-// TOKEN REDAN ANVÄND
-// =========================================
-
-if ($reset["used_at"] !== null) {
-    http_response_code(400);
-
-    echo json_encode([
-        "success" => false,
-        "message" => "Återställningslänken har redan använts"
-    ]);
-
-    exit;
-}
-
-
-// =========================================
-// TOKEN HAR GÅTT UT
-// =========================================
-
-if (strtotime($reset["expires_at"]) < time()) {
-    http_response_code(400);
-
-    echo json_encode([
-        "success" => false,
-        "message" => "Återställningslänken har gått ut"
-    ]);
-
-    exit;
-}
-
-
-// =========================================
-// HASH NYTT LÖSENORD
-// =========================================
-
-$passwordHash = password_hash(
-    $password,
-    PASSWORD_DEFAULT
-);
-
-if ($passwordHash === false) {
-    http_response_code(500);
-
-    echo json_encode([
-        "success" => false,
-        "message" => "Kunde inte skapa nytt lösenord"
-    ]);
-
-    exit;
-}
-
-
-// =========================================
-// UPPDATERA LÖSENORD
-// =========================================
-
-$adminId = (int) $reset["admin_user_id"];
-
-$updateStmt = $conn->prepare("
-    UPDATE admin_users
-    SET password_hash = ?
-    WHERE id = ?
-");
-
-if (!$updateStmt) {
-    http_response_code(500);
-
-    echo json_encode([
-        "success" => false,
-        "message" => "Serverfel"
-    ]);
-
-    exit;
-}
-
-$updateStmt->bind_param(
-    "si",
-    $passwordHash,
-    $adminId
-);
-
-if (!$updateStmt->execute()) {
-    $updateStmt->close();
-
-    http_response_code(500);
-
-    echo json_encode([
-        "success" => false,
-        "message" => "Kunde inte uppdatera lösenordet"
-    ]);
-
-    exit;
-}
-
-$updateStmt->close();
-
-
-// =========================================
-// MARKERA TOKEN SOM ANVÄND
-// =========================================
-
-$resetId = (int) $reset["id"];
-
-$usedStmt = $conn->prepare("
-    UPDATE admin_password_resets
-    SET used_at = NOW()
-    WHERE id = ?
-");
-
-if (!$usedStmt) {
-    http_response_code(500);
-
-    echo json_encode([
-        "success" => false,
-        "message" => "Serverfel"
-    ]);
-
-    exit;
-}
-
-$usedStmt->bind_param(
-    "i",
-    $resetId
-);
-
-$usedStmt->execute();
-$usedStmt->close();
-
-
-// =========================================
-// OGILTIGFÖRKLARA ÖVRIGA TOKENS
-// =========================================
-
-$invalidateStmt = $conn->prepare("
-    UPDATE admin_password_resets
-    SET used_at = NOW()
-    WHERE admin_user_id = ?
-      AND used_at IS NULL
-");
-
-if ($invalidateStmt) {
-    $invalidateStmt->bind_param(
-        "i",
-        $adminId
+    // Skapa ett säkert hashat lösenord.
+    $passwordHash = password_hash(
+        $password,
+        PASSWORD_DEFAULT
     );
 
-    $invalidateStmt->execute();
-    $invalidateStmt->close();
+    if ($passwordHash === false) {
+        throw new RuntimeException("Kunde inte hasha lösenordet.");
+    }
+
+    $adminId = (int) $reset["admin_user_id"];
+    $resetId = (int) $reset["id"];
+
+    // Uppdatera administratörens lösenord.
+    $updateStmt = $conn->prepare("
+        UPDATE admin_users
+        SET password_hash = ?
+        WHERE id = ?
+    ");
+
+    $updateStmt->bind_param("si", $passwordHash, $adminId);
+    $updateStmt->execute();
+
+    if ($updateStmt->affected_rows !== 1) {
+        throw new RuntimeException("Administratörskontot kunde inte uppdateras.");
+    }
+
+    $updateStmt->close();
+
+    // Markera samtliga återställningstokens
+    // för kontot som förbrukade.
+    $usedStmt = $conn->prepare("
+        UPDATE admin_password_resets
+        SET used_at = NOW()
+        WHERE admin_user_id = ?
+          AND used_at IS NULL
+    ");
+
+    $usedStmt->bind_param("i", $adminId);
+    $usedStmt->execute();
+    $usedStmt->close();
+
+    // Spara alla ändringar tillsammans.
+    $conn->commit();
+
+    echo json_encode([
+        "success" => true,
+        "message" => "Ditt lösenord har ändrats"
+    ]);
+
+} catch (Throwable $error) {
+    $conn->rollback();
+
+    error_log("Password reset error: " . $error->getMessage());
+
+    http_response_code(500);
+    echo json_encode([
+        "success" => false,
+        "message" => "Kunde inte återställa lösenordet"
+    ]);
 }
-
-
-// =========================================
-// KLART
-// =========================================
-
-echo json_encode([
-    "success" => true,
-    "message" => "Ditt lösenord har ändrats"
-]);

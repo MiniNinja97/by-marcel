@@ -65,7 +65,23 @@ try {
         true
     );
 
-    $verified = $stripePaid && $orderConfirmed;
+    // Kontrollera att Stripe-sessionen gäller rätt belopp och valuta.
+$expectedAmount = (int) round(
+    (float) $order["total_price"] * 100
+);
+
+$amountMatches =
+    $session->amount_total !== null &&
+    (int) $session->amount_total === $expectedAmount;
+
+$currencyMatches =
+    strtolower((string) $session->currency) === "sek";
+
+$verified =
+    $stripePaid &&
+    $orderConfirmed &&
+    $amountMatches &&
+    $currencyMatches;
 
     echo json_encode([
         "success" => true,

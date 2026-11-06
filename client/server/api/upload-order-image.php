@@ -74,6 +74,29 @@ if (
     sendError(400, "Filen är inte en giltig bild.");
 }
 
+// Begränsa bilddimensioner för att skydda serverns minne.
+$maxDimension = 6000;
+
+if (
+    $imageInfo[0] > $maxDimension ||
+    $imageInfo[1] > $maxDimension
+) {
+    sendError(
+        400,
+        "Bilden får vara högst 6000 × 6000 pixlar."
+    );
+}
+
+// Begränsa totalt antal pixlar.
+$maxPixels = 20_000_000;
+
+if ($imageInfo[0] * $imageInfo[1] > $maxPixels) {
+    sendError(
+        400,
+        "Bilden har för hög upplösning."
+    );
+}
+
 $uploadDirectory = __DIR__ . "/../../uploads/customerUploads/";
 
 if (

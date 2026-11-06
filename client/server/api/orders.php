@@ -24,15 +24,15 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
     http_response_code(204);
     exit;
 }
+require_once __DIR__ . "/auth/require-admin.php";
 require_once __DIR__ . "/../config/db.php";
-require_once __DIR__ . "/auth/session.php";
 
-if (empty($_SESSION["admin_user_id"])) {
-    http_response_code(401);
+if ($_SERVER["REQUEST_METHOD"] !== "GET") {
+    http_response_code(405);
 
     echo json_encode([
         "success" => false,
-        "message" => "Du måste vara inloggad som administratör"
+        "message" => "Endast GET är tillåtet"
     ]);
 
     exit;
@@ -135,10 +135,19 @@ additional_requests
     WHERE order_id = ?
 ";
 
-error_log("ORDERS DEBUG: Ska förbereda order_items för order " . $orderId);
-    $itemStmt = $conn->prepare($itemSql);
-    if (!$itemStmt) {
-    error_log("ORDERS DEBUG: Prepare misslyckades: " . $conn->error);
+$itemStmt = $conn->prepare($itemSql);
+
+if (!$itemStmt) {
+    error_log("orders.php: Kunde inte förbereda order_items: " . $conn->error);
+
+    http_response_code(500);
+
+    echo json_encode([
+        "success" => false,
+        "message" => "Kunde inte hämta orderartiklar"
+    ]);
+
+    exit;
 }
     $itemStmt->bind_param("s", $orderId);
     $itemStmt->execute();

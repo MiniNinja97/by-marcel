@@ -199,13 +199,20 @@ try {
 
         $productId = trim($item["product_id"]);
 
-        $quantity = isset($item["quantity"])
-            ? (int) $item["quantity"]
-            : 0;
+        $quantity = filter_var(
+    $item["quantity"] ?? null,
+    FILTER_VALIDATE_INT,
+    [
+        "options" => [
+            "min_range" => 1,
+            "max_range" => 10000
+        ]
+    ]
+);
 
-        if ($quantity < 1) {
-            throw new Exception("Ogiltigt antal");
-        }
+if ($quantity === false) {
+    throw new Exception("Ogiltigt antal");
+}
 
 
         // -----------------------------------------

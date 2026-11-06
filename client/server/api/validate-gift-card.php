@@ -11,6 +11,19 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 require_once __DIR__ . "/../config/db.php";
+require_once __DIR__ . "/security/gift-card-rate-limit.php";
+
+// Endast POST är tillåtet.
+if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+    http_response_code(405);
+
+    echo json_encode([
+        "success" => false,
+        "error" => "Endast POST är tillåtet"
+    ]);
+
+    exit;
+}
 
 $data = json_decode(
     file_get_contents("php://input"),
@@ -33,6 +46,9 @@ if ($code === "") {
 
     exit;
 }
+
+// Begränsa antalet försök att kontrollera presentkort.
+checkGiftCardRateLimit($conn);
 
 
 // -----------------------------------------

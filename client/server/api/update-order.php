@@ -5,6 +5,7 @@ header("Content-Type: application/json; charset=UTF-8");
 $allowedOrigins = [
     "https://www.bymarcel.se",
     "https://bymarcel.se",
+    "https://test.bymarcel.se",
     "http://localhost:5173"
 ];
 
@@ -24,26 +25,10 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
     exit;
 }
 
+require_once __DIR__ . "/auth/require-admin.php";
 require_once __DIR__ . "/../config/db.php";
-require_once __DIR__ . "/auth/session.php";
 
-if (empty($_SESSION["admin_user_id"])) {
-    http_response_code(401);
 
-    echo json_encode([
-        "success" => false,
-        "message" => "Du måste vara inloggad som administratör"
-    ]);
-
-    exit;
-}
-
-if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
-    http_response_code(200);
-    exit;
-}
-
-require_once __DIR__ . "/../config/db.php";
 
 if ($_SERVER["REQUEST_METHOD"] !== "POST") {
     http_response_code(405);

@@ -179,11 +179,12 @@ export async function createProduct(
 ): Promise<CreateProductResponse> {
   const response = await fetch(
     "https://www.bymarcel.se/Server/api/create-product.php",
-    {
+   {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
+      credentials: "include",
       body: JSON.stringify(product),
     },
   );
@@ -278,6 +279,7 @@ export async function createProductVariant(
       headers: {
         "Content-Type": "application/json",
       },
+       credentials: "include",
       body: JSON.stringify(variant),
     },
   );

@@ -11,6 +11,7 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 require_once __DIR__ . "/../config/db.php";
+require_once __DIR__ . "/security/gift-card-rate-limit.php";
 require_once __DIR__ . "/../config/stripe.php";
 require_once __DIR__ . "/order-number.php";
 require_once __DIR__ . "/send-order-email.php";
@@ -121,6 +122,11 @@ $discountCode = strtoupper(
 $giftCardCode = strtoupper(
     trim($data["gift_card_code"] ?? "")
 );
+
+// Begränsa försök att använda presentkort.
+if ($giftCardCode !== "") {
+    checkGiftCardRateLimit($conn);
+}
 
 
 // -----------------------------------------
@@ -2089,10 +2095,10 @@ $additionalRequests = $item["additional_requests"] ?? null;
 if ($item["gift_card_amount"] !== null) {
 
     $giftCardCode =
-        "BM-" .
-        strtoupper(bin2hex(random_bytes(2))) .
-        "-" .
-        strtoupper(bin2hex(random_bytes(2)));
+    "BM-" .
+    strtoupper(bin2hex(random_bytes(8))) .
+    "-" .
+    strtoupper(bin2hex(random_bytes(8)));
 
     $giftCardAmount =
     (float) $item["gift_card_amount"];

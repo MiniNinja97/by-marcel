@@ -1,4 +1,6 @@
-<?php
+<?php // Rabattadministrationen är inte aktiverad ännu.
+http_response_code(404);
+exit;
 
 header("Content-Type: application/json; charset=UTF-8");
 

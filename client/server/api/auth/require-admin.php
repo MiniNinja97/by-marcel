@@ -2,6 +2,30 @@
 
 require_once __DIR__ . "/session.php";
 
+// Kontrollera ursprung för ändringsförfrågningar
+if (in_array($_SERVER["REQUEST_METHOD"] ?? "", ["POST", "PUT", "PATCH", "DELETE"], true)) {
+
+    $allowedOrigins = [
+        "https://www.bymarcel.se",
+        "https://bymarcel.se",
+        "https://test.bymarcel.se",
+        "http://localhost:5173"
+    ];
+
+    $origin = $_SERVER["HTTP_ORIGIN"] ?? "";
+
+    if (!in_array($origin, $allowedOrigins, true)) {
+        http_response_code(403);
+
+        echo json_encode([
+            "success" => false,
+            "message" => "Otillåtet ursprung"
+        ]);
+
+        exit;
+    }
+}
+
 $maxInactiveTime = 300; // 5 minuter
 
 // Ingen admin är inloggad

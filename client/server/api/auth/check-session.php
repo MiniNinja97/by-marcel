@@ -34,7 +34,7 @@ if (!isset($_SESSION["admin_user_id"])) {
 
 // Kontrollera hur länge admin varit inaktiv
 if (
-    isset($_SESSION["last_activity"]) &&
+    !isset($_SESSION["last_activity"]) ||
     time() - $_SESSION["last_activity"] >= $maxInactiveTime
 ) {
     $_SESSION = [];

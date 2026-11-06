@@ -26,6 +26,7 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 
 require_once __DIR__ . "/../../config/db.php";
 require_once __DIR__ . "/session.php";
+require_once __DIR__ . "/../security/admin-login-rate-limit.php";
 
 if ($_SERVER["REQUEST_METHOD"] !== "POST") {
     http_response_code(405);
@@ -39,6 +40,14 @@ if ($_SERVER["REQUEST_METHOD"] !== "POST") {
 }
 
 try {
+    $ipAddress = $_SERVER["REMOTE_ADDR"] ?? "";
+
+    if (!filter_var($ipAddress, FILTER_VALIDATE_IP)) {
+        throw new RuntimeException("Ogiltig IP-adress.");
+    }
+
+    checkAdminLoginRateLimit($conn, $ipAddress);
+
     $data = json_decode(
         file_get_contents("php://input"),
         true
@@ -99,6 +108,7 @@ try {
         !$admin ||
         !password_verify($password, $admin["password_hash"])
     ) {
+        recordFailedAdminLogin($conn, $ipAddress);
         http_response_code(401);
 
         echo json_encode([
@@ -109,8 +119,11 @@ try {
         exit;
     }
 
-    // Nytt session-ID efter lyckad login.
-    session_regenerate_id(true);
+   // Nollställ misslyckade försök efter lyckad inloggning.
+resetAdminLoginAttempts($conn, $ipAddress);
+
+// Nytt session-ID efter lyckad login.
+session_regenerate_id(true);
 
     $_SESSION["admin_user_id"] = (int) $admin["id"];
     $_SESSION["admin_email"] = $admin["email"];
@@ -125,11 +138,12 @@ try {
     ]);
 
 } catch (Throwable $error) {
+    error_log("Admin login error: " . $error->getMessage());
+
     http_response_code(500);
 
     echo json_encode([
         "success" => false,
-        "message" => "Serverfel vid inloggning",
-        "error" => $error->getMessage()
+        "message" => "Serverfel vid inloggning"
     ]);
 }

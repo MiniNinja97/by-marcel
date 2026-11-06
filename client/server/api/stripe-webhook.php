@@ -80,6 +80,48 @@ try {
             }
 
             // -----------------------------------------
+// Kontrollera betalningsbelopp och valuta
+// -----------------------------------------
+
+$orderStmt = $conn->prepare("
+    SELECT total_price
+    FROM orders
+    WHERE id = ?
+    LIMIT 1
+");
+
+$orderStmt->bind_param("s", $orderId);
+$orderStmt->execute();
+
+$orderResult = $orderStmt->get_result();
+$order = $orderResult->fetch_assoc();
+
+$orderStmt->close();
+
+if (!$order) {
+    throw new Exception(
+        "Ordern finns inte i databasen."
+    );
+}
+
+$expectedAmount = (int) round(
+    (float) $order["total_price"] * 100
+);
+
+$amountMatches =
+    $session->amount_total !== null &&
+    (int) $session->amount_total === $expectedAmount;
+
+$currencyMatches =
+    strtolower((string) $session->currency) === "sek";
+
+if (!$amountMatches || !$currencyMatches) {
+    throw new Exception(
+        "Stripe-betalningen matchar inte orderns belopp eller valuta."
+    );
+}
+
+            // -----------------------------------------
             // Starta transaktion
             // -----------------------------------------
 
@@ -153,11 +195,13 @@ if ($orderWasPaidNow) {
 }
 
 
-                // -----------------------------------------
-                // Aktivera presentkort i betald order
-                // -----------------------------------------
+               // -----------------------------------------
+// Aktivera presentkort i betald order
+// -----------------------------------------
 
-                $giftCardStmt = $conn->prepare("
+if ($orderWasPaidNow) {
+
+$giftCardStmt = $conn->prepare("
                     UPDATE gift_cards
                     SET
                         status = 'active',
@@ -270,12 +314,14 @@ if ($orderWasPaidNow) {
                     }
                 }
 
-                $redemptionStmt->close();
+              $redemptionStmt->close();
+
+} // Slut på if ($orderWasPaidNow)
 
 
-                // -----------------------------------------
-                // Allt lyckades
-                // -----------------------------------------
+// -----------------------------------------
+// Allt lyckades
+// -----------------------------------------
 
                 // -----------------------------------------
 // -----------------------------------------
@@ -512,12 +558,18 @@ if ($event->type === "checkout.session.expired") {
             // avbryta reservationen.
             // -----------------------------------------
 
-            $cancelStmt = $conn->prepare("
-                UPDATE gift_card_redemptions
-                SET status = 'cancelled'
-                WHERE order_id = ?
-                AND status = 'reserved'
-            ");
+           $cancelStmt = $conn->prepare("
+    UPDATE gift_card_redemptions
+    SET status = 'cancelled'
+    WHERE order_id = ?
+    AND status = 'reserved'
+    AND EXISTS (
+        SELECT 1
+        FROM orders
+        WHERE orders.id = gift_card_redemptions.order_id
+        AND orders.status = 'pending'
+    )
+");
 
             $cancelStmt->bind_param(
                 "s",
@@ -574,11 +626,16 @@ if ($event->type === "checkout.session.expired") {
     ]);
 
 } catch (Throwable $e) {
-    http_response_code(400);
+
+    error_log(
+        "Stripe webhook error: " . $e->getMessage()
+    );
+
+    http_response_code(500);
 
     echo json_encode([
         "success" => false,
-        "error" => $e->getMessage()
+        "error" => "Webhook kunde inte behandlas"
     ]);
 }
 
