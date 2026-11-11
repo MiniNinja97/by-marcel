@@ -4,7 +4,7 @@ import "./home.css";
 import logo from "../../assets/logo.png";
 import daisie from "../../assets/home/daisie.jpg";
 import brudpar from "../../assets/home/brudpar.jpg";
-import emalj from "../../assets/home/emalj.jpg";
+import emalj from "../../assets/home/emaljförstasidan.jpeg";
 import { getProducts } from "../../api/products";
 import type { Product } from "../../types";
 import { useLanguage } from "../../context/languageContext";

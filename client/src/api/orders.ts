@@ -116,10 +116,19 @@ export async function createOrder(
 
   console.log("ORDER ITEMS:", JSON.stringify(orderItems, null, 2));
 
-  const response = await fetch(
-    "https://www.bymarcel.se/Server/api/create-order.php",
-    {
-      method: "POST",
+  const isTestEnvironment =
+  window.location.hostname === "test.bymarcel.se" ||
+  window.location.hostname === "localhost" ||
+  window.location.hostname === "127.0.0.1";
+
+const createOrderUrl = isTestEnvironment
+  ? "https://www.bymarcel.se/Server/api/create-order-test.php"
+  : "https://www.bymarcel.se/Server/api/create-order-live.php";
+
+const response = await fetch(
+  createOrderUrl,
+  {
+    method: "POST",
 
       headers: {
         "Content-Type": "application/json",

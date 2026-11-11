@@ -101,13 +101,13 @@ export default function PaymentSuccess() {
       en: "Could not verify the payment.",
     },
     verification_error: {
-      sv: "Något gick fel vid verifieringen.",
-      en: "Something went wrong during payment verification.",
-    },
+  sv: "Vi kunde inte kontrollera betalningens status just nu. Betalningen kan ändå ha genomförts. Kontakta oss innan du försöker betala igen.",
+  en: "We could not check your payment status right now. Your payment may still have been completed. Please contact us before trying to pay again.",
+},
     payment_not_confirmed: {
-      sv: "Betalningen kunde inte bekräftas ännu.",
-      en: "The payment could not be confirmed yet.",
-    },
+  sv: "Vi kan inte bekräfta betalningen just nu. Betalningen kan redan ha genomförts. Kontrollera din orderbekräftelse eller kontakta oss innan du försöker betala igen.",
+  en: "We cannot confirm your payment right now. Your payment may already have been completed. Please check your order confirmation or contact us before trying to pay again.",
+},
   };
 
   // -----------------------------------------
@@ -155,11 +155,11 @@ export default function PaymentSuccess() {
                 : "An unexpected error occurred.")}
           </p>
 
-          <Link to="/payment" className="payment-success__button">
-            {language === "sv"
-              ? "Tillbaka till betalningen"
-              : "Back to payment"}
-          </Link>
+          <Link to="/" className="payment-success__button">
+  {language === "sv"
+    ? "Tillbaka till startsidan"
+    : "Back to homepage"}
+</Link>
         </div>
       </main>
     );

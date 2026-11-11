@@ -315,7 +315,16 @@ export default function Product() {
   const giftCardAmount =
     product?.type === "gift_card" ? Number(selectedOptions.amount ?? 0) : 0;
 
-  const optionAddOnPrice = 0;
+  const optionAddOnPrice = Object.entries(selectedOptions).reduce(
+    (total, [optionName, optionValue]) => {
+      const price =
+        selectedVariant?.option_prices?.[optionName]?.[String(optionValue)] ??
+        0;
+
+      return total + price;
+    },
+    0,
+  );
 
   const displayedPrice =
     variantPrice +
@@ -491,6 +500,7 @@ export default function Product() {
       ? [
           "shape",
           "size",
+           "material",
           ...(selectedOptions.shape === "rectangle" ||
           selectedOptions.shape === "oval"
             ? ["orientation"]

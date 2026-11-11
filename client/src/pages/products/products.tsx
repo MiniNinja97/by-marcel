@@ -16,6 +16,9 @@ import enamelCustomImage from "./products-img/emaljegendesign.jpeg";
 import enamelStandardImage from "./products-img/emaljstandard.jpeg";
 import creativeWoodImage from "./products-img/KT-main.jpeg";
 import upcomingProductsImage from "./products-img/KT-first-img.jpeg";
+import houseNameImage from "./products-img/hurskyltnamn.jpeg";
+import houseNumberImage from "./products-img/husskyltnummer.jpeg";
+import specialSignsImage from "./products-img/husskyltspecial.jpeg";
 
 const giftCardImage =
   "https://www.bymarcel.se/uploads/products/presentkort1.jpeg";
@@ -28,6 +31,36 @@ const categories = [
     },
     slug: "emalj",
     subcategories: [
+      {
+        name: {
+          sv: "Husnummer & husskyltar",
+          en: "House numbers & house signs",
+        },
+        slug: "husnummer",
+        subcategories: [
+          {
+            name: {
+              sv: "Husnummerskylt med namn",
+              en: "House number signs with name",
+            },
+            slug: "husnummer-med-namn",
+          },
+          {
+            name: {
+              sv: "Husnummerskylt",
+              en: "House number signs",
+            },
+            slug: "husnummer-siffror",
+          },
+          {
+            name: {
+              sv: "Speciella skyltar",
+              en: "Special signs",
+            },
+            slug: "speciella-skyltar",
+          },
+        ],
+      },
       {
         name: {
           sv: "Företags- och textskylt",
@@ -49,13 +82,7 @@ const categories = [
         },
         slug: "gatunamnskylt",
       },
-      {
-        name: {
-          sv: "Husnummer & husskyltar",
-          en: "House numbers & house signs",
-        },
-        slug: "husnummer",
-      },
+
       {
         name: {
           sv: "Namnskyltar",
@@ -135,20 +162,20 @@ const categories = [
           },
         ],
       },
-      // {
-      //   name: {
-      //     sv: "Termometrar",
-      //     en: "Thermometers",
-      //   },
-      //   slug: "termometrar",
-      // },
-      // {
-      //   name: {
-      //     sv: "Klockor",
-      //     en: "Clocks",
-      //   },
-      //   slug: "klockor",
-      // },
+      {
+        name: {
+          sv: "Termometrar",
+          en: "Thermometers",
+        },
+        slug: "termometrar",
+      },
+      {
+        name: {
+          sv: "Klockor",
+          en: "Clocks",
+        },
+        slug: "klockor",
+      },
       {
         name: {
           sv: "Övriga emaljskyltar",
@@ -283,6 +310,54 @@ function getSubcategories(product: Product): string[] {
 
   const subcategories = [getSubcategory(product)];
 
+  // HUSNUMMERSKYLTAR – UNDERKATEGORIER
+  if (subcategories.includes("husnummer")) {
+    const specialSigns = [
+      "EC.HE.49",
+      "EC.HE.52",
+      "EC.HE.53",
+      "EC.HE.54",
+      "EC.HE.55",
+      "EC.HE.56",
+      "EC.HE.57",
+      "EC.HE.58",
+      "EC.HE.59",
+      "EC.HE.60",
+      "EC.HE.61",
+      "EC.HO.AM",
+      "EC.HO.AMF",
+      "EC.IHG.PARIS",
+      "EC.ISG.LONDON",
+      "EC.ISG.PARIS",
+    ];
+
+    const signsWithNames = [
+      "EC.HNG.RECT",
+      "EC.HNO",
+      "EC.HNO.SPEC",
+      "EC.HNB",
+      "EC.HNR",
+      "EC.HNG.OVAL",
+    ];
+
+    const numberSigns = [
+      "EC.HG",
+      "EC.HO",
+      "EC.HB",
+      "EC.HR",
+      "EC.HQ",
+      "EC.HG.CU",
+    ];
+
+    if (specialSigns.includes(id)) {
+      subcategories.push("speciella-skyltar");
+    } else if (signsWithNames.includes(id)) {
+      subcategories.push("husnummer-med-namn");
+    } else if (numberSigns.includes(id)) {
+      subcategories.push("husnummer-siffror");
+    }
+  }
+
   // Dessa WC-skyltar ska även visas under Informationsskyltar
   if (["ES.PG.05", "ES.PG.06", "ES.PG.07"].includes(id)) {
     subcategories.push("informationsskyltar");
@@ -355,6 +430,47 @@ function getPaginationPages(
     totalPages,
   ];
 }
+
+// Bestämd produktordning för husnummerskyltar
+const houseNumberProductOrder: Record<string, string[]> = {
+  "husnummer-med-namn": [
+    "EC.HNG.RECT",
+    "EC.HNO",
+    "EC.HNO.SPEC",
+    "EC.HNB",
+    "EC.HNR",
+    "EC.HNG.OVAL",
+  ],
+
+  "husnummer-siffror": [
+    "EC.HG",
+    "EC.HO",
+    "EC.HB",
+    "EC.HR",
+    "EC.HQ",
+    "EC.HG.CU",
+  ],
+
+  "speciella-skyltar": [
+    "EC.HE.49",
+    "EC.HE.52",
+    "EC.HE.53",
+    "EC.HE.54",
+    "EC.HE.55",
+    "EC.HE.56",
+    "EC.HE.57",
+    "EC.HE.58",
+    "EC.HE.59",
+    "EC.HE.60",
+    "EC.HE.61",
+    "EC.HO.AM",
+    "EC.HO.AMF",
+    "EC.IHG.PARIS",
+    "EC.ISG.LONDON",
+    "EC.ISG.PARIS",
+  ],
+};
+
 export default function Products() {
   const { kategori, produkttyp, underkategori } = useParams();
   const location = useLocation();
@@ -529,10 +645,19 @@ export default function Products() {
     return false;
   });
 
-  // Pagination
-  const totalPages = Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE);
+  // Sortera husnummerskyltar enligt bestämd ordning
+  const productOrder = houseNumberProductOrder[underkategori ?? ""];
 
-  const visibleProducts = filteredProducts.slice(
+  const sortedProducts = productOrder
+    ? [...filteredProducts].sort(
+        (a, b) => productOrder.indexOf(a.id) - productOrder.indexOf(b.id),
+      )
+    : filteredProducts;
+
+  // Pagination
+  const totalPages = Math.ceil(sortedProducts.length / PRODUCTS_PER_PAGE);
+
+  const visibleProducts = sortedProducts.slice(
     (currentPage - 1) * PRODUCTS_PER_PAGE,
     currentPage * PRODUCTS_PER_PAGE,
   );
@@ -884,12 +1009,66 @@ export default function Products() {
           </section>
         )}
 
+        {/* HUSNUMMER & HUSSKYLTAR – KATEGORIVY */}
+        {kategori === "emalj" &&
+          produkttyp === "egen-design" &&
+          underkategori === "husnummer" && (
+            <div className="products-category-view">
+              <div className="products-header">
+                <h1>
+                  {language === "sv"
+                    ? "Husnummer & husskyltar"
+                    : "House numbers & house signs"}
+                </h1>
+              </div>
+
+              <div className="products-category-grid">
+                {[
+                  {
+                    slug: "husnummer-med-namn",
+                    sv: "Husnummerskylt med namn",
+                    en: "House number signs with name",
+                    image: houseNameImage,
+                  },
+                  {
+                    slug: "husnummer-siffror",
+                    sv: "Husnummerskylt siffror",
+                    en: "House number signs",
+                    image: houseNumberImage,
+                  },
+                  {
+                    slug: "speciella-skyltar",
+                    sv: "Speciella skyltar",
+                    en: "Special signs",
+                    image: specialSignsImage,
+                  },
+                ].map((category) => (
+                  <NavLink
+                    key={category.slug}
+                    to={`/produkter/emalj/egen-design/${category.slug}`}
+                    className="products-category-card"
+                  >
+                    <img
+                      src={category.image}
+                      alt={category[language]}
+                      className="products-category-image"
+                    />
+
+                    <h2>{category[language]}</h2>
+                  </NavLink>
+                ))}
+              </div>
+            </div>
+          )}
+
         {/* ========================================
           PRODUKTVY
           Visas först när Egen design eller
           Standardprodukter har valts
       ======================================== */}
-        {((kategori === "emalj" && produkttyp !== "valj") ||
+        {((kategori === "emalj" &&
+          produkttyp !== "valj" &&
+          !(produkttyp === "egen-design" && underkategori === "husnummer")) ||
           kategori === "kreativa-traprodukter" ||
           kategori === "bildgravyr" ||
           kategori === "presentkort") && (

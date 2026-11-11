@@ -31,6 +31,12 @@ export default function ProductsSidebar({
 
   const [isEnamelOpen, setIsEnamelOpen] = useState(kategori === "emalj");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isHouseNumbersOpen, setIsHouseNumbersOpen] = useState(
+    underkategori === "husnummer" ||
+      underkategori === "husnummer-med-namn" ||
+      underkategori === "husnummer-siffror" ||
+      underkategori === "speciella-skyltar",
+  );
   const [isVintageOpen, setIsVintageOpen] = useState(
     underkategori === "automotive" ||
       underkategori?.startsWith("vintage-") === true,
@@ -49,8 +55,6 @@ export default function ProductsSidebar({
       setIsEnamelOpen(true);
     }
 
-    
-
     if (produkttyp === "egen-design" || produkttyp === "standardprodukter") {
       setOpenProductType(produkttyp);
     } else {
@@ -59,15 +63,24 @@ export default function ProductsSidebar({
   }, [kategori, produkttyp]);
 
   useEffect(() => {
-      if (
-        underkategori === "automotive" ||
-        underkategori?.startsWith("vintage-")
-      ) {
-        setIsVintageOpen(true);
-      }
-    }, [underkategori]);
+    if (
+      underkategori === "automotive" ||
+      underkategori?.startsWith("vintage-")
+    ) {
+      setIsVintageOpen(true);
+    }
+  }, [underkategori]);
 
-  
+  useEffect(() => {
+    if (
+      underkategori === "husnummer" ||
+      underkategori === "husnummer-med-namn" ||
+      underkategori === "husnummer-siffror" ||
+      underkategori === "speciella-skyltar"
+    ) {
+      setIsHouseNumbersOpen(true);
+    }
+  }, [underkategori]);
 
   // Bara underkategorier som faktiskt har EC-produkter
   const customDesignSubcategories = subcategories.filter((subcategory) =>
@@ -211,16 +224,70 @@ export default function ProductsSidebar({
                   <ul className="sidebar-subcategories">
                     {customDesignSubcategories.map((subcategory) => (
                       <li key={`custom-${subcategory.slug}`}>
-                        <NavLink
-                          to={`/produkter/emalj/egen-design/${subcategory.slug}`}
-                          className={({ isActive }) =>
-                            isActive
-                              ? "sidebar-sub-link active"
-                              : "sidebar-sub-link"
-                          }
-                        >
-                          {subcategory.name[language]}
-                        </NavLink>
+                        {subcategory.slug === "husnummer" ? (
+                          <>
+                            <div className="sidebar-menu-row">
+                              <NavLink
+                                to="/produkter/emalj/egen-design/husnummer"
+                                className={({ isActive }) =>
+                                  isActive
+                                    ? "sidebar-sub-link active"
+                                    : "sidebar-sub-link"
+                                }
+                              >
+                                {subcategory.name[language]}
+                              </NavLink>
+
+                              <button
+                                type="button"
+                                className="sidebar-toggle sidebar-toggle-small"
+                                onClick={() =>
+                                  setIsHouseNumbersOpen((open) => !open)
+                                }
+                                aria-expanded={isHouseNumbersOpen}
+                                aria-label={
+                                  language === "sv"
+                                    ? "Visa eller dölj husnummerskyltar"
+                                    : "Show or hide house number signs"
+                                }
+                              >
+                                {isHouseNumbersOpen ? "−" : "+"}
+                              </button>
+                            </div>
+
+                            {isHouseNumbersOpen && (
+                              <ul className="sidebar-subcategories">
+                                {subcategory.subcategories?.map(
+                                  (houseNumber) => (
+                                    <li key={houseNumber.slug}>
+                                      <NavLink
+                                        to={`/produkter/emalj/egen-design/${houseNumber.slug}`}
+                                        className={({ isActive }) =>
+                                          isActive
+                                            ? "sidebar-sub-link active"
+                                            : "sidebar-sub-link"
+                                        }
+                                      >
+                                        {houseNumber.name[language]}
+                                      </NavLink>
+                                    </li>
+                                  ),
+                                )}
+                              </ul>
+                            )}
+                          </>
+                        ) : (
+                          <NavLink
+                            to={`/produkter/emalj/egen-design/${subcategory.slug}`}
+                            className={({ isActive }) =>
+                              isActive
+                                ? "sidebar-sub-link active"
+                                : "sidebar-sub-link"
+                            }
+                          >
+                            {subcategory.name[language]}
+                          </NavLink>
+                        )}
                       </li>
                     ))}
                   </ul>
