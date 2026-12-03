@@ -26,24 +26,64 @@ if ($signature === "") {
     exit;
 }
 
-if (!isset($stripeWebhookSecret) || $stripeWebhookSecret === "") {
+if (
+    empty($stripeTestWebhookSecret) ||
+    empty($stripeLiveWebhookSecret)
+) {
     http_response_code(500);
 
     echo json_encode([
         "success" => false,
-        "error" => "Webhook secret saknas"
+        "error" => "Webhook secrets saknas"
     ]);
 
     exit;
 }
 
 try {
-    // Verifiera webhooken.
-    $event = \Stripe\Webhook::constructEvent(
-        $payload,
-        $signature,
-        $stripeWebhookSecret
-    );
+
+    // -----------------------------------------
+    // Verifiera Stripe Test eller Live
+    // -----------------------------------------
+
+    $event = null;
+    $verifiedStripeMode = null;
+
+    $webhookSecrets = [
+        "test" => $stripeTestWebhookSecret,
+        "live" => $stripeLiveWebhookSecret
+    ];
+
+    foreach ($webhookSecrets as $mode => $secret) {
+
+        try {
+            $event = \Stripe\Webhook::constructEvent(
+                $payload,
+                $signature,
+                $secret
+            );
+
+            $verifiedStripeMode = $mode;
+            break;
+
+        } catch (\Stripe\Exception\SignatureVerificationException $e) {
+            // Prova nästa webhookhemlighet.
+        }
+    }
+
+    if ($event === null) {
+        throw new \Stripe\Exception\SignatureVerificationException(
+            "Ogiltig Stripe-signatur",
+            $signature
+        );
+    }
+
+    // Kontrollera att händelsens miljö stämmer.
+    if ((bool) $event->livemode !== ($verifiedStripeMode === "live")) {
+        throw new RuntimeException(
+            "Stripe-miljön matchar inte webhookens signatur"
+        );
+    }
 
     // -----------------------------------------
     // Betalningen är klar
@@ -84,7 +124,7 @@ try {
 // -----------------------------------------
 
 $orderStmt = $conn->prepare("
-    SELECT total_price
+    SELECT total_price, stripe_mode
     FROM orders
     WHERE id = ?
     LIMIT 1
@@ -101,6 +141,16 @@ $orderStmt->close();
 if (!$order) {
     throw new Exception(
         "Ordern finns inte i databasen."
+    );
+}
+
+// -----------------------------------------
+// Kontrollera Stripe-miljön
+// -----------------------------------------
+
+if ($order["stripe_mode"] !== $verifiedStripeMode) {
+    throw new RuntimeException(
+        "Stripe-miljön matchar inte orderns miljö."
     );
 }
 
@@ -330,7 +380,7 @@ $giftCardStmt = $conn->prepare("
 
 $shouldSendOrderEmail = false;
 
-if ($orderWasPaidNow) {
+if ($orderWasPaidNow && $verifiedStripeMode === "live") {
 
     $emailStmt = $conn->prepare("
         UPDATE orders
@@ -357,7 +407,7 @@ if ($orderWasPaidNow) {
 
 $shouldSendCustomerEmail = false;
 
-if ($orderWasPaidNow) {
+if ($orderWasPaidNow && $verifiedStripeMode === "live") {
 
     $customerEmailStmt = $conn->prepare("
         UPDATE orders
@@ -544,6 +594,34 @@ if ($event->type === "checkout.session.expired") {
         $session->metadata->order_id ?? null;
 
     if ($orderId) {
+
+    // -----------------------------------------
+// Kontrollera Stripe-miljön vid utgången session
+// -----------------------------------------
+
+$modeStmt = $conn->prepare("
+    SELECT stripe_mode
+    FROM orders
+    WHERE id = ?
+    LIMIT 1
+");
+
+$modeStmt->bind_param("s", $orderId);
+$modeStmt->execute();
+
+$modeResult = $modeStmt->get_result();
+$orderMode = $modeResult->fetch_assoc();
+
+$modeStmt->close();
+
+if (
+    !$orderMode ||
+    $orderMode["stripe_mode"] !== $verifiedStripeMode
+) {
+    throw new RuntimeException(
+        "Stripe-miljön matchar inte ordern vid utgången session."
+    );
+}
 
         $conn->begin_transaction();
 

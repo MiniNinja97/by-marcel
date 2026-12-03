@@ -103,6 +103,7 @@ export interface ProductOptionChoice {
 }
 
 export interface CartItem {
+  cart_item_id?: string;
   product: Product;
   quantity: number;
   selected_size?: string;
@@ -111,6 +112,7 @@ export interface CartItem {
   selected_font?: FontOption;
   custom_photo?: File;
 custom_photos?: File[];
+custom_sketch?: File;
   custom_text?: string;
   custom_texts?: Record<string, string>;
   unit_price: number;
@@ -191,6 +193,7 @@ export interface OrderItem {
 
  custom_photo_url?: string | null;
 custom_photo_urls?: string[];
+
 
 custom_text?: string;
 

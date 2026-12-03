@@ -255,12 +255,27 @@ if ($quantity === false) {
             (float) $product["weight"];
 
 
-        // -----------------------------------------
-        // EC-produkt:
-        // använd variantens vikt om den finns
-        // -----------------------------------------
+      // -----------------------------------------
+// Produkter som använder variantens vikt
+// -----------------------------------------
 
-        if ($product["product_type"] === "EC") {
+$isImageEngraving = in_array(
+    $productId,
+    ["LFG.TRA", "LFG.DEK"],
+    true
+);
+
+$isWoodPortrait = in_array(
+    $productId,
+    ["KT.UT.T", "KT.UT.K", "KT.UT.S"],
+    true
+);
+
+if (
+    $product["product_type"] === "EC" ||
+    $isImageEngraving ||
+    $isWoodPortrait
+) {
 
             if (
                 !isset($item["variant_id"]) ||

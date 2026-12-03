@@ -1,5 +1,19 @@
 <?php
 
+if (
+    !defined("STRIPE_MODE") ||
+    !in_array(STRIPE_MODE, ["test", "live"], true)
+) {
+    http_response_code(403);
+
+    echo json_encode([
+        "success" => false,
+        "message" => "Direkt åtkomst är inte tillåten"
+    ]);
+
+    exit;
+}
+
 header("Content-Type: application/json; charset=UTF-8");
 header("Access-Control-Allow-Origin: *");
 header("Access-Control-Allow-Methods: POST, OPTIONS");
@@ -48,10 +62,37 @@ $allowedSiteOrigins = [
     "https://test.bymarcel.se",
     "https://www.bymarcel.se",
     "https://bymarcel.se",
-    "http://localhost:5173"
+    "http://localhost:5173",
+    "http://127.0.0.1:5173"
 ];
 
 $siteOrigin = $data["site_origin"] ?? "";
+
+// Kontrollera att webbplatsen matchar Stripe-miljön
+if (
+    (STRIPE_MODE === "test" &&
+!in_array($siteOrigin, [
+    "https://test.bymarcel.se",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173"
+], true)) ||
+    (
+        STRIPE_MODE === "live" &&
+        !in_array($siteOrigin, [
+            "https://www.bymarcel.se",
+            "https://bymarcel.se"
+        ], true)
+    )
+) {
+    http_response_code(403);
+
+    echo json_encode([
+        "success" => false,
+        "message" => "Webbplatsen matchar inte betalningsmiljön"
+    ]);
+
+    exit;
+}
 
 if (!in_array($siteOrigin, $allowedSiteOrigins, true)) {
     http_response_code(400);
@@ -122,6 +163,21 @@ $discountCode = strtoupper(
 $giftCardCode = strtoupper(
     trim($data["gift_card_code"] ?? "")
 );
+
+// -----------------------------------------
+// Presentkortsbetalning endast i Live
+// -----------------------------------------
+
+if (STRIPE_MODE === "test" && $giftCardCode !== "") {
+    http_response_code(400);
+
+    echo json_encode([
+        "success" => false,
+        "message" => "Presentkort kan inte användas i testmiljön"
+    ]);
+
+    exit;
+}
 
 // Begränsa försök att använda presentkort.
 if ($giftCardCode !== "") {
@@ -408,6 +464,17 @@ try {
 
 $productName = $product["name"];
 $productType = $product["product_type"];
+$isChristmasProduct = in_array(
+    $productId,
+    ["KT.JUL01", "KT.JUL02"],
+    true
+);
+
+$isWoodPortrait = in_array(
+    $productId,
+    ["KT.UT.T", "KT.UT.K", "KT.UT.S"],
+    true
+);
 
 if (
     $productType === "gift_card" &&
@@ -422,10 +489,10 @@ $unitPrice = (float) $product["base_price"];
 $weight = (float) $product["weight"];
 
 // -----------------------------------------
-// Mängdpriser för KT-produkter
+// Mängdpriser för julprodukter
 // -----------------------------------------
 
-if ($productType === "KT") {
+if ($isChristmasProduct) {
 
     $quantityPriceSql = "
         SELECT unit_price
@@ -473,11 +540,11 @@ $selectedShape =
 $selectedOptions =
     $item["selected_options"] ?? null;
 
-   // -----------------------------------------
-// Kontrollera obligatoriska KT-val
+  // -----------------------------------------
+// Kontrollera obligatoriska val för julprodukter
 // -----------------------------------------
 
-if ($productType === "KT") {
+if ($isChristmasProduct) {
 
     if (!is_array($selectedOptions)) {
         throw new Exception(
@@ -543,6 +610,16 @@ if ($productType === "KT") {
 
         $validOptionStmt->close();
 
+        // Förhindra samma bakgrundsfärg och porträttfärg
+if (
+    isset($selectedOptions["background_color"], $selectedOptions["portrait_color"]) &&
+    $selectedOptions["background_color"] === $selectedOptions["portrait_color"]
+) {
+    throw new Exception(
+        "Bakgrundsfärg och porträttfärg får inte vara samma."
+    );
+}
+
         if (!$validOption) {
             throw new Exception(
                 "Ogiltigt produktval: " .
@@ -560,11 +637,21 @@ $isImageEngraving = in_array(
     true
 );
 
-            // -----------------------------------------
+// -----------------------------------------
 // Presentkort
 // -----------------------------------------
 
 if ($productType === "gift_card") {
+
+    // -----------------------------------------
+    // Presentkort får endast köpas i Live
+    // -----------------------------------------
+
+    if (STRIPE_MODE !== "live") {
+        throw new Exception(
+            "Presentkort kan inte köpas i testmiljön"
+        );
+    }
 
     if (
         !is_array($selectedOptions) ||
@@ -607,11 +694,11 @@ if ($productType === "gift_card") {
 }
 
 
-        // -----------------------------------------
-        // EC måste ha en giltig variant
-        // -----------------------------------------
+       // -----------------------------------------
+// Produkter som måste ha en giltig variant
+// -----------------------------------------
 
-      if ($productType === "EC" || $isImageEngraving) {
+if ($productType === "EC" || $isImageEngraving || $isWoodPortrait) {
 
             if (
                 !isset($item["variant_id"]) ||
@@ -713,6 +800,165 @@ $selectedShape =
     $variantOptions["shape"]
     ?? $selectedShape;
 
+    // -----------------------------------------
+// Validera produktval för träporträtt
+// -----------------------------------------
+
+if ($isWoodPortrait) {
+
+    if (
+        !is_array($selectedOptions) ||
+        !isset($selectedOptions["size"]) ||
+        !isset($selectedOptions["shape"])
+    ) {
+        throw new Exception(
+            "Form eller storlek saknas för " . $productId
+        );
+    }
+
+    // Kontrollera att storleken matchar varianten
+    if (
+        $selectedOptions["size"] !==
+        ($variantOptions["size"] ?? null)
+    ) {
+        throw new Exception(
+            "Vald storlek stämmer inte med varianten för " .
+            $productId
+        );
+    }
+
+    $selectedOptions["size"] = $variantOptions["size"];
+
+    // Tillåtna former beroende på storlek
+    $allowedShapesBySize = $productId === "KT.UT.S"
+        ? [
+            "Ø 40 cm" => ["round"],
+            "30 x 30 cm" => ["square"],
+            "20 x 30 cm" => ["rectangle"],
+            "30 x 40 cm" => ["rectangle"]
+        ]
+        : [
+            "40 x 40 cm" => ["round", "square"],
+            "40 x 50 cm" => ["oval", "rectangle"],
+            "40 x 60 cm" => ["oval", "rectangle"]
+        ];
+
+    $allowedShapes =
+        $allowedShapesBySize[$selectedOptions["size"]] ?? [];
+
+    if (
+        !in_array(
+            $selectedOptions["shape"],
+            $allowedShapes,
+            true
+        )
+    ) {
+        throw new Exception(
+            "Ogiltig form för vald storlek på " . $productId
+        );
+    }
+
+    $selectedSize = $selectedOptions["size"];
+    $selectedShape = $selectedOptions["shape"];
+
+        // Gemensamma obligatoriska val för träporträtt
+    $requiredPortraitOptions = [
+        "size",
+        "shape",
+        "portrait_color"
+    ];
+
+    // Position krävs för rektangulära och ovala porträtt
+    if (
+        $selectedShape === "rectangle" ||
+        $selectedShape === "oval"
+    ) {
+        $requiredPortraitOptions[] = "orientation";
+    }
+
+    // Produktspecifika val för tavlan
+    if ($productId === "KT.UT.T") {
+
+        $requiredPortraitOptions[] = "background";
+        $requiredPortraitOptions[] = "wall_mount";
+
+        if (($selectedOptions["background"] ?? null) === "plywood") {
+            $requiredPortraitOptions[] = "background_color";
+        }
+    }
+
+    // Produktspecifika val för klockan
+    if ($productId === "KT.UT.K") {
+        $requiredPortraitOptions[] = "background_color";
+    }
+
+        // Kontrollera att alla obligatoriska val finns
+    foreach ($requiredPortraitOptions as $optionName) {
+
+        if (
+            !isset($selectedOptions[$optionName]) ||
+            !is_string($selectedOptions[$optionName]) ||
+            trim($selectedOptions[$optionName]) === ""
+        ) {
+            throw new Exception(
+                "Produktval saknas: " .
+                $optionName .
+                " för " .
+                $productId
+            );
+        }
+    }
+
+    // Kontrollera att produktvalen är tillåtna
+    $validOptionSql = "
+        SELECT pov.id
+        FROM product_option_values pov
+        INNER JOIN product_options po
+            ON po.id = pov.option_id
+        WHERE po.product_id = ?
+          AND po.option_name = ?
+          AND pov.value = ?
+        LIMIT 1
+    ";
+
+    $validOptionStmt = $conn->prepare($validOptionSql);
+
+    foreach ($selectedOptions as $optionName => $selectedValue) {
+
+        if (
+            !in_array($optionName, $requiredPortraitOptions, true) ||
+            !is_string($selectedValue)
+        ) {
+            throw new Exception(
+                "Otillåtet produktalternativ: " . $optionName
+            );
+        }
+
+        $validOptionStmt->bind_param(
+            "sss",
+            $productId,
+            $optionName,
+            $selectedValue
+        );
+
+        $validOptionStmt->execute();
+
+        $validOptionResult = $validOptionStmt->get_result();
+        $validOption = $validOptionResult->fetch_assoc();
+
+        if (!$validOption) {
+            throw new Exception(
+                "Ogiltigt produktval: " .
+                $optionName .
+                " för " .
+                $productId
+            );
+        }
+    }
+
+    $validOptionStmt->close();
+}
+
 
 if ($isImageEngraving) {
 
@@ -750,10 +996,11 @@ if ($isImageEngraving) {
     // Kontrollera obligatoriska produktval
     // -----------------------------------------
 
-    $requiredWoodOptions = $productId === "LFG.TRA"
+   $requiredWoodOptions = $productId === "LFG.TRA"
     ? [
         "shape",
         "size",
+        "material",
         "surface",
         "wall_mount",
         "wooden_stand"
@@ -844,37 +1091,41 @@ if ($isImageEngraving) {
         }
     }
 
-    // $optionPriceSql = "
-    //     SELECT
-    //         option_name,
-    //         option_value,
-    //         price_delta
-    //     FROM product_variant_option_prices
-    //     WHERE variant_id = ?
-    // ";
+   // -----------------------------------------
+// Pristillägg för valda produktalternativ
+// -----------------------------------------
 
-    // $optionPriceStmt = $conn->prepare($optionPriceSql);
-    // $optionPriceStmt->bind_param("s", $variantId);
-    // $optionPriceStmt->execute();
+$optionPriceSql = "
+    SELECT
+        option_name,
+        option_value,
+        price_delta
+    FROM product_variant_option_prices
+    WHERE variant_id = ?
+";
 
-    // $optionPriceResult = $optionPriceStmt->get_result();
+$optionPriceStmt = $conn->prepare($optionPriceSql);
+$optionPriceStmt->bind_param("s", $variantId);
+$optionPriceStmt->execute();
 
-    // while ($optionPrice = $optionPriceResult->fetch_assoc()) {
+$optionPriceResult = $optionPriceStmt->get_result();
 
-    //     $optionName = $optionPrice["option_name"];
-    //     $optionValue = $optionPrice["option_value"];
-    //     $priceDelta = (float) $optionPrice["price_delta"];
+while ($optionPrice = $optionPriceResult->fetch_assoc()) {
 
-    //     if (
-    //         isset($selectedOptions[$optionName]) &&
-    //         (string) $selectedOptions[$optionName] ===
-    //         (string) $optionValue
-    //     ) {
-    //         $unitPrice += $priceDelta;
-    //     }
-    // }
+    $optionName = $optionPrice["option_name"];
+    $optionValue = $optionPrice["option_value"];
+    $priceDelta = (float) $optionPrice["price_delta"];
 
-    // $optionPriceStmt->close();
+    if (
+        isset($selectedOptions[$optionName]) &&
+        (string) $selectedOptions[$optionName] ===
+        (string) $optionValue
+    ) {
+        $unitPrice += $priceDelta;
+    }
+}
+
+$optionPriceStmt->close();
 }
 
 }
@@ -1102,10 +1353,10 @@ if ($additionalRequests !== null) {
 }
 
 // -----------------------------------------
-// Validering för KT-produkter
+// Validering för julprodukter
 // -----------------------------------------
 
-if ($productType === "KT") {
+if ($isChristmasProduct) {
 
     // -----------------------------------------
     // Kontrollera textfältens längd
@@ -1261,25 +1512,47 @@ if ($productType === "KT") {
 }
 
 // -----------------------------------------
-// Validera bilder för gravyrprodukter
+// Validera bilder för gravyr och träporträtt
 // -----------------------------------------
 
 $customPhotoUrls = null;
 
-if ($isImageEngraving) {
+if ($isImageEngraving || $isWoodPortrait) {
 
-    $customPhotoUrls = $item["custom_photo_urls"] ?? null;
+    $customPhotoUrls = $item["custom_photo_urls"] ?? [];
 
-    if (
-        !is_array($customPhotoUrls) ||
-        !array_is_list($customPhotoUrls) ||
-        count($customPhotoUrls) < 1 ||
-        count($customPhotoUrls) > 3
-    ) {
+if (
+    !is_array($customPhotoUrls) ||
+    !array_is_list($customPhotoUrls) ||
+    count($customPhotoUrls) > 3
+) {
+    throw new Exception(
+        "Ogiltigt antal bilder för " . $productId
+    );
+}
+
+// Bildgravyr kräver fortfarande minst ett fotografi
+if ($isImageEngraving && count($customPhotoUrls) < 1) {
+    throw new Exception(
+        "Du måste ladda upp mellan 1 och 3 bilder för " . $productId
+    );
+}
+
+// Träporträtt kräver minst ett fotografi eller en skiss
+if ($isWoodPortrait) {
+
+    $sketchUrl = $item["custom_photo_url"] ?? null;
+
+    $hasSketch =
+        is_string($sketchUrl) &&
+        trim($sketchUrl) !== "";
+
+    if (count($customPhotoUrls) === 0 && !$hasSketch) {
         throw new Exception(
-            "Du måste ladda upp mellan 1 och 3 bilder för " . $productId
+            "Du måste ladda upp minst ett fotografi eller en skiss."
         );
     }
+}
 
     foreach ($customPhotoUrls as $photoUrl) {
 
@@ -1822,17 +2095,20 @@ $totalPrice = max(
         total_weight,
         total_price,
         status,
-        stripe_payment_id,
-        language
+                stripe_payment_id,
+        language,
+        stripe_mode
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ";
 
     $orderStmt =
         $conn->prepare($orderSql);
 
-  $orderStmt->bind_param(
-    "ssdsddddsss",
+  $stripeMode = STRIPE_MODE;
+
+$orderStmt->bind_param(
+    "ssdsddddssss",
     $orderId,
     $customerId,
     $subtotal,
@@ -1843,7 +2119,8 @@ $totalPrice = max(
     $totalPrice,
     $status,
     $stripePaymentId,
-    $language
+    $language,
+    $stripeMode
 );
 
     $orderStmt->execute();
@@ -2515,8 +2792,12 @@ echo json_encode([
 
    http_response_code(400);
 
-echo json_encode([
+$response = [
     "success" => false,
     "message" => "Kunde inte skapa order"
-]);
+];
+
+
+
+echo json_encode($response);
 }

@@ -1,5 +1,3 @@
-
-
 <?php
 
 function checkGiftCardRateLimit(mysqli $conn): void

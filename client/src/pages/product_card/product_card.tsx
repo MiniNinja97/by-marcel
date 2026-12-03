@@ -19,6 +19,11 @@ export default function Product() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const isWoodPortrait = product?.id.startsWith("KT.UT.") ?? false;
+
+  const isChristmasProduct =
+    product?.id === "KT.JUL01" || product?.id === "KT.JUL02";
+
   const [selectedImage, setSelectedImage] = useState(0);
   const [galleryImage, setGalleryImage] = useState<string | null>(null);
   const [galleryDescription, setGalleryDescription] = useState("");
@@ -124,6 +129,66 @@ export default function Product() {
   const getAvailableOptionValues = (optionName: string): Set<string> => {
     // KT-produkter använder alternativ direkt från databasen
     if (product?.type === "KT") {
+      // Utskurna träporträtt
+      if (isWoodPortrait) {
+        const option = product?.options?.find(
+          (option) => option.option_name === optionName,
+        );
+
+        const availableValues = new Set(
+          option?.values.map((value) => String(value.value)) ?? [],
+        );
+
+        // Förhindra samma bakgrundsfärg och porträttfärg
+if (
+  optionName === "portrait_color" &&
+  selectedOptions.background_color
+) {
+  availableValues.delete(selectedOptions.background_color);
+}
+
+        // Filtrera form utifrån vald storlek
+        if (optionName === "shape") {
+          const size = selectedOptions.size;
+
+          if (!size) {
+            return new Set<string>();
+          }
+
+          // Spegel
+          if (product?.id === "KT.UT.S") {
+            switch (size) {
+              case "Ø 40 cm":
+                return new Set(["round"]);
+
+              case "30 x 30 cm":
+                return new Set(["square"]);
+
+              case "20 x 30 cm":
+              case "30 x 40 cm":
+                return new Set(["rectangle"]);
+
+              default:
+                return new Set<string>();
+            }
+          }
+
+          // Tavla och klocka
+          switch (size) {
+            case "40 x 40 cm":
+              return new Set(["round", "square"]);
+
+            case "40 x 50 cm":
+            case "40 x 60 cm":
+              return new Set(["oval", "rectangle"]);
+
+            default:
+              return new Set<string>();
+          }
+        }
+
+        return availableValues;
+      }
       const option = product.options?.find(
         (option) => option.option_name === optionName,
       );
@@ -270,8 +335,11 @@ export default function Product() {
       return undefined;
     }
 
-    const relevantOptions =
-      product.id === "LFG.TRA" || product.id === "LFG.DEK"
+    const relevantOptions = isWoodPortrait
+      ? (product.options ?? []).filter(
+          (option) => option.option_name === "size",
+        )
+      : product.id === "LFG.TRA" || product.id === "LFG.DEK"
         ? (product.options ?? []).filter(
             (option) =>
               option.option_name === "shape" || option.option_name === "size",
@@ -440,8 +508,8 @@ export default function Product() {
     const isImageEngraving =
       product.id === "LFG.TRA" || product.id === "LFG.DEK";
 
-    // KT: Kontrollera att motiv, material och yta är valda
-    if (product.type === "KT") {
+    // Julprodukter: Kontrollera att motiv, material och yta är valda
+    if (isChristmasProduct) {
       const requiredOptions = ["motiv", "material", "yta"];
 
       const missingOptions = requiredOptions.filter(
@@ -459,8 +527,8 @@ export default function Product() {
       }
     }
 
-    // KT: Kontrollera obligatoriska textfält
-    if (product.type === "KT") {
+    // Julprodukter: Kontrollera obligatoriska textfält
+    if (isChristmasProduct) {
       const motiv = Number(selectedOptions.motiv);
 
       const requiresCutoutText =
@@ -491,6 +559,63 @@ export default function Product() {
       }
     }
 
+    // Kontrollera obligatoriska produktval för träporträtt
+    if (isWoodPortrait) {
+      const hasPhoto = [
+        uploadFiles["photos_0"]?.[0],
+        uploadFiles["photos_1"]?.[0],
+        uploadFiles["photos_2"]?.[0],
+      ].some((file) => file !== undefined);
+
+      const hasSketch = Boolean(uploadFiles["sketch_0"]?.[0]);
+
+      if (!hasPhoto && !hasSketch) {
+        setCartError(
+          language === "sv"
+            ? "Du måste ladda upp minst ett fotografi eller en skiss."
+            : "You must upload at least one photograph or a sketch.",
+        );
+        return;
+      }
+      const requiredOptions = ["size", "shape", "portrait_color"];
+
+      // Position krävs för ovala och rektangulära former
+      if (
+        selectedOptions.shape === "rectangle" ||
+        selectedOptions.shape === "oval"
+      ) {
+        requiredOptions.push("orientation");
+      }
+
+      // Obligatoriska val för tavlan
+      if (product.id === "KT.UT.T") {
+        requiredOptions.push("background", "wall_mount");
+
+        if (selectedOptions.background === "plywood") {
+          requiredOptions.push("background_color");
+        }
+      }
+
+      // Obligatoriska val för klockan
+      if (product.id === "KT.UT.K") {
+        requiredOptions.push("background_color");
+      }
+
+      const missingOptions = requiredOptions.filter(
+        (optionName) => !selectedOptions[optionName],
+      );
+
+      if (missingOptions.length > 0) {
+        setCartError(
+          language === "sv"
+            ? "Gör alla obligatoriska produktval innan du lägger produkten i kundkorgen."
+            : "Complete all required product options before adding the product to your cart.",
+        );
+
+        return;
+      }
+    }
+
     const requiresVariant = (product.variants?.length ?? 0) > 0;
 
     const requiresColors = isCustomEnamel && (product.colors?.length ?? 0) > 0;
@@ -500,7 +625,7 @@ export default function Product() {
       ? [
           "shape",
           "size",
-           "material",
+          "material",
           ...(selectedOptions.shape === "rectangle" ||
           selectedOptions.shape === "oval"
             ? ["orientation"]
@@ -723,10 +848,14 @@ export default function Product() {
         : undefined,
 
       selected_size:
-        isCustomEnamel || isImageEngraving ? selectedOptions.size : undefined,
+        isCustomEnamel || isImageEngraving || isWoodPortrait
+          ? selectedOptions.size
+          : undefined,
 
       selected_shape:
-        isCustomEnamel || isImageEngraving ? selectedOptions.shape : undefined,
+        isCustomEnamel || isImageEngraving || isWoodPortrait
+          ? selectedOptions.shape
+          : undefined,
 
       custom_texts: customTexts,
 
@@ -736,21 +865,28 @@ export default function Product() {
           ? uploadFiles["egen_design_0"]?.[0] || undefined
           : undefined,
 
-      custom_photos: isImageEngraving
+      custom_photos: isWoodPortrait
         ? [
-            uploadFiles["engraving_image_0"]?.[0],
-            uploadFiles["engraving_image_1"]?.[0],
-            uploadFiles["engraving_image_2"]?.[0],
+            uploadFiles["photos_0"]?.[0],
+            uploadFiles["photos_1"]?.[0],
+            uploadFiles["photos_2"]?.[0],
           ].filter((file): file is File => file !== undefined)
-        : undefined,
+        : isImageEngraving
+          ? [
+              uploadFiles["engraving_image_0"]?.[0],
+              uploadFiles["engraving_image_1"]?.[0],
+              uploadFiles["engraving_image_2"]?.[0],
+            ].filter((file): file is File => file !== undefined)
+          : undefined,
 
-      unit_price:
-        product.type === "KT"
-          ? getQuantityPrice(product, quantity)
-          : displayedPrice,
+      custom_sketch: isWoodPortrait ? uploadFiles["sketch_0"]?.[0] : undefined,
+
+      unit_price: isChristmasProduct
+        ? getQuantityPrice(product, quantity)
+        : displayedPrice,
 
       total_price:
-        (product.type === "KT"
+        (isChristmasProduct
           ? getQuantityPrice(product, quantity)
           : displayedPrice) * quantity,
 
@@ -806,13 +942,14 @@ export default function Product() {
   const requiresVariant = (product.variants?.length ?? 0) > 0;
 
   const allOptionsSelected =
-    product.id === "LFG.TRA"
+  isWoodPortrait
+    ? Boolean(selectedOptions.size)
+    : product.id === "LFG.TRA"
       ? Boolean(selectedOptions.shape && selectedOptions.size)
       : !isCustomEnamel ||
         (product.options?.every(
           (option) => selectedOptions[option.option_name] !== undefined,
-        ) ??
-          true);
+        ) ?? true);
 
   return (
     <div className="product-page">
@@ -988,14 +1125,14 @@ export default function Product() {
           {/* Pris */}
           <div className="product-price-container">
             <p className="product-price">
-              {product.type === "KT"
+              {isChristmasProduct
                 ? getQuantityPrice(product, quantity)
                 : displayedPrice}{" "}
               SEK {language === "sv" ? "/st" : "/each"}
             </p>
 
-            {/* Information för kreativa träprodukter */}
-            {product.type === "KT" && (
+            {/* Information för julprodukter med mängdrabatt */}
+            {isChristmasProduct && (
               <p className="product-quantity-discount-info">
                 {language === "sv"
                   ? "Beställ fler för mängdrabatt, mer info i beskrivningen."
@@ -1036,12 +1173,22 @@ export default function Product() {
                 return null;
               }
               const shouldHideOrientation =
-                (product.id === "LFG.TRA" || product.id === "LFG.DEK") &&
+                (isImageEngraving || isWoodPortrait) &&
                 option.option_name === "orientation" &&
                 selectedOptions.shape !== "rectangle" &&
                 selectedOptions.shape !== "oval";
 
               if (shouldHideOrientation) {
+                return null;
+              }
+
+              // Dölj bakgrundsfärg för tavlor utan plywoodbakgrund
+              const shouldHideBackgroundColor =
+                product.id === "KT.UT.T" &&
+                option.option_name === "background_color" &&
+                selectedOptions.background !== "plywood";
+
+              if (shouldHideBackgroundColor) {
                 return null;
               }
               const filteredValues =
@@ -1119,6 +1266,7 @@ export default function Product() {
             product.upload_fields
               ?.filter(
                 (field) =>
+                  isWoodPortrait ||
                   product.type !== "KT" ||
                   (selectedOptions.motiv === "22" &&
                     field.field_name === "egen_design"),

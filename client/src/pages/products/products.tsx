@@ -622,14 +622,23 @@ export default function Products() {
 
     // KREATIVA TRÄPRODUKTER
     if (kategori === "kreativa-traprodukter") {
-      return product.id.startsWith("KT.");
-    }
+      if (!product.id.startsWith("KT.")) return false;
 
-    if (kategori === "kreativa-traprodukter") {
-      pageTitle =
-        language === "sv"
-          ? "Kreativa träprodukter"
-          : "Creative wooden products";
+      if (!produkttyp) return true;
+
+      if (produkttyp === "julens-namnkulor") {
+        return product.id === "KT.JUL01";
+      }
+
+      if (produkttyp === "julens-namnglod") {
+        return product.id === "KT.JUL02";
+      }
+
+      if (produkttyp === "utskurna-traportratt") {
+        return product.id.startsWith("KT.UT.");
+      }
+
+      return false;
     }
 
     // Bildgravyr
@@ -678,6 +687,15 @@ export default function Products() {
 
   // Rubrik
   let pageTitle = language === "sv" ? "Alla produkter" : "All products";
+  if (kategori === "kreativa-traprodukter") {
+    pageTitle =
+      language === "sv" ? "Kreativa träprodukter" : "Creative wooden products";
+
+    if (produkttyp === "utskurna-traportratt") {
+      pageTitle =
+        language === "sv" ? "Utskurna träporträtt" : "Cut-out wooden portraits";
+    }
+  }
 
   if (kategori === "emalj") {
     pageTitle = language === "sv" ? "Emalj" : "Enamel";

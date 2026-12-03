@@ -72,31 +72,58 @@ orders.order_email_started_at,
 INNER JOIN customers
     ON orders.customer_id = customers.id
 
-WHERE orders.status IN ('processing', 'delivered')
-OR (
-    orders.status = 'cancelled'
-    AND (
-        (orders.stripe_payment_id IS NOT NULL
-         AND orders.stripe_payment_id <> '')
-        OR orders.order_number IS NOT NULL
+WHERE (
+    orders.status IN ('processing', 'delivered')
+    OR (
+        orders.status = 'cancelled'
+        AND (
+            (orders.stripe_payment_id IS NOT NULL
+             AND orders.stripe_payment_id <> '')
+            OR orders.order_number IS NOT NULL
+        )
+    )
+)
+AND (
+    orders.stripe_mode = ?
+    OR (
+        ? = 'live'
+        AND orders.stripe_mode IS NULL
     )
 )
 
 ORDER BY orders.created_at DESC
 ";
 
-$result = $conn->query($sql);
+$stmt = $conn->prepare($sql);
 
-if (!$result) {
+if (!$stmt) {
     http_response_code(500);
+    echo json_encode([
+        "success" => false,
+        "message" => "Kunde inte förbereda orderfrågan"
+    ]);
+    exit;
+}
 
+// Välj ordermiljö utifrån webbplatsen
+$origin = $_SERVER["HTTP_ORIGIN"] ?? "";
+
+$stripeMode = $origin === "https://test.bymarcel.se"
+    ? "test"
+    : "live";
+
+$stmt->bind_param("ss", $stripeMode, $stripeMode);
+
+if (!$stmt->execute()) {
+    http_response_code(500);
     echo json_encode([
         "success" => false,
         "message" => "Kunde inte hämta ordrar"
     ]);
-
     exit;
 }
+
+$result = $stmt->get_result();
 
 $orders = [];
 

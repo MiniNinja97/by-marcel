@@ -2,19 +2,36 @@ import { create } from "zustand";
 import type { CartItem } from "../types";
 import { getQuantityPrice } from "../types/getQuantityPrice";
 
-function updateKTPrices(items: CartItem[]): CartItem[] {
+function isChristmasProduct(item: CartItem): boolean {
+  return (
+    item.product.id === "KT.JUL01" ||
+    item.product.id === "KT.JUL02"
+  );
+}
+
+
+  function updateKTPrices(items: CartItem[]): CartItem[] {
   const totalKTQuantity = items
-    .filter((item) => item.product.type === "KT")
+    .filter(isChristmasProduct)
     .reduce((sum, item) => sum + item.quantity, 0);
 
   return items.map((item) => {
-    if (item.product.type !== "KT") {
-      return item;
+    if (!isChristmasProduct(item)) {
+      return {
+        ...item,
+        total_price: item.unit_price * item.quantity,
+      };
     }
+
+    const unitPrice = getQuantityPrice(
+      item.product,
+      totalKTQuantity,
+    );
 
     return {
       ...item,
-      unit_price: getQuantityPrice(item.product, totalKTQuantity),
+      unit_price: unitPrice,
+      total_price: unitPrice * item.quantity,
     };
   });
 }
@@ -52,9 +69,11 @@ export const useCartStore = create<CartStore>((set, get) => ({
             newItem.selected_background_color?.id &&
           item.selected_print_color?.id === newItem.selected_print_color?.id &&
           item.custom_photo === undefined &&
-          newItem.custom_photo === undefined &&
-          (!item.custom_photos || item.custom_photos.length === 0) &&
-          (!newItem.custom_photos || newItem.custom_photos.length === 0),
+newItem.custom_photo === undefined &&
+(!item.custom_photos || item.custom_photos.length === 0) &&
+(!newItem.custom_photos || newItem.custom_photos.length === 0) &&
+item.custom_sketch === undefined &&
+newItem.custom_sketch === undefined,
       );
 
       if (existing) {
@@ -70,7 +89,13 @@ export const useCartStore = create<CartStore>((set, get) => ({
       }
 
       return {
-        items: updateKTPrices([...state.items, newItem]),
+        items: updateKTPrices([
+          ...state.items,
+          {
+            ...newItem,
+            cart_item_id: crypto.randomUUID(),
+          },
+        ]),
       };
     });
   },

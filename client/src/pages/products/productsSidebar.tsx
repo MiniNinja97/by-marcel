@@ -30,6 +30,9 @@ export default function ProductsSidebar({
   const { kategori, produkttyp, underkategori } = useParams();
 
   const [isEnamelOpen, setIsEnamelOpen] = useState(kategori === "emalj");
+  const [isCreativeWoodOpen, setIsCreativeWoodOpen] = useState(
+    kategori === "kreativa-traprodukter",
+  );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isHouseNumbersOpen, setIsHouseNumbersOpen] = useState(
     underkategori === "husnummer" ||
@@ -53,6 +56,10 @@ export default function ProductsSidebar({
   useEffect(() => {
     if (kategori === "emalj") {
       setIsEnamelOpen(true);
+    }
+
+    if (kategori === "kreativa-traprodukter") {
+      setIsCreativeWoodOpen(true);
     }
 
     if (produkttyp === "egen-design" || produkttyp === "standardprodukter") {
@@ -415,19 +422,78 @@ export default function ProductsSidebar({
 
         {/* KREATIVA TRÄPRODUKTER */}
         <div className="sidebar-category">
-          <NavLink
-            to="/produkter/kreativa-traprodukter"
-            end
-            className={({ isActive }) =>
-              isActive
-                ? "sidebar-category-link active"
-                : "sidebar-category-link"
-            }
-          >
-            {language === "sv"
-              ? "Kreativa träprodukter"
-              : "Creative wooden products"}
-          </NavLink>
+          <div className="sidebar-menu-row">
+            <NavLink
+              to="/produkter/kreativa-traprodukter"
+              end
+              className={({ isActive }) =>
+                isActive
+                  ? "sidebar-category-link active"
+                  : "sidebar-category-link"
+              }
+              onClick={() => setIsCreativeWoodOpen(true)}
+            >
+              {language === "sv"
+                ? "Kreativa träprodukter"
+                : "Creative wooden products"}
+            </NavLink>
+
+            <button
+              type="button"
+              className="sidebar-toggle"
+              onClick={() => setIsCreativeWoodOpen((open) => !open)}
+              aria-expanded={isCreativeWoodOpen}
+              aria-label={
+                language === "sv"
+                  ? "Visa eller dölj kreativa träprodukter"
+                  : "Show or hide creative wooden products"
+              }
+            >
+              {isCreativeWoodOpen ? "−" : "+"}
+            </button>
+          </div>
+
+          {isCreativeWoodOpen && (
+            <ul className="sidebar-subcategories">
+              <li>
+                <NavLink
+                  to="/produkter/kreativa-traprodukter/julens-namnkulor"
+                  className={({ isActive }) =>
+                    isActive ? "sidebar-sub-link active" : "sidebar-sub-link"
+                  }
+                >
+                  {language === "sv"
+                    ? "Julens namnkulor"
+                    : "Personalized Christmas baubles"}
+                </NavLink>
+              </li>
+
+              <li>
+                <NavLink
+                  to="/produkter/kreativa-traprodukter/julens-namnglod"
+                  className={({ isActive }) =>
+                    isActive ? "sidebar-sub-link active" : "sidebar-sub-link"
+                  }
+                >
+                  {language === "sv"
+                    ? "Julens namnglöd"
+                    : "Personalized Christmas glow"}
+                </NavLink>
+              </li>
+              <li>
+                <NavLink
+                  to="/produkter/kreativa-traprodukter/utskurna-traportratt"
+                  className={({ isActive }) =>
+                    isActive ? "sidebar-sub-link active" : "sidebar-sub-link"
+                  }
+                >
+                  {language === "sv"
+                    ? "Utskurna träporträtt"
+                    : "Cut-out wooden portraits"}
+                </NavLink>
+              </li>
+            </ul>
+          )}
         </div>
 
         {/* BILDGRAVYR */}

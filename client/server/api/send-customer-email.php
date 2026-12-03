@@ -61,6 +61,7 @@ function sendCustomerEmail(mysqli $conn, string $orderId): bool
     $itemStmt = $conn->prepare("
         SELECT
             id,
+            product_id,
             product_name,
             quantity,
             unit_price,
@@ -187,6 +188,62 @@ function sendCustomerEmail(mysqli $conn, string $orderId): bool
 
     $escape = static fn($value): string =>
         htmlspecialchars((string) ($value ?? ""), ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8");
+
+        // Översätt dynamiska produktalternativ
+$translateProductOption = static function (
+    string $productId,
+    string $optionName,
+    string $optionValue
+) use ($conn, $language): array {
+
+    $stmt = $conn->prepare("
+        SELECT
+            po.display_name,
+            po.display_name_en,
+            pov.display_value,
+            pov.display_value_en
+        FROM product_options po
+        LEFT JOIN product_option_values pov
+            ON pov.option_id = po.id
+            AND pov.value = ?
+        WHERE po.product_id = ?
+            AND po.option_name = ?
+        LIMIT 1
+    ");
+
+    $stmt->bind_param(
+        "sss",
+        $optionValue,
+        $productId,
+        $optionName
+    );
+
+    $stmt->execute();
+
+    $result = $stmt->get_result();
+    $option = $result->fetch_assoc();
+
+    $stmt->close();
+
+    if (!$option) {
+        return [$optionName, $optionValue];
+    }
+
+    if ($language === "en") {
+        return [
+            $option["display_name_en"]
+                ?: ($option["display_name"] ?: $optionName),
+
+            $option["display_value_en"]
+                ?: ($option["display_value"] ?: $optionValue)
+        ];
+    }
+
+    return [
+        $option["display_name"] ?: $optionName,
+        $option["display_value"] ?: $optionValue
+    ];
+};
 
     // -----------------------------------------
     // Förbered orderinformationen
@@ -347,6 +404,13 @@ function sendCustomerEmail(mysqli $conn, string $orderId): bool
 
         foreach ($customizationFields as $field => $translationKey) {
 
+        if (
+    in_array($item["product_id"], ["KT.UT.T", "KT.UT.K", "KT.UT.S"], true) &&
+    in_array($field, ["selected_size", "selected_shape"], true)
+) {
+    continue;
+}
+
             if (empty($item[$field])) {
                 continue;
             }
@@ -401,13 +465,23 @@ function sendCustomerEmail(mysqli $conn, string $orderId): bool
                     continue;
                 }
 
-                if (is_bool($value)) {
-                    $displayValue = $value
-                        ? ($language === "sv" ? "Ja" : "Yes")
-                        : ($language === "sv" ? "Nej" : "No");
-                } else {
-                    $displayValue = (string) $value;
-                }
+               $displayName = (string) $name;
+
+if (is_bool($value)) {
+    $displayValue = $value
+        ? ($language === "sv" ? "Ja" : "Yes")
+        : ($language === "sv" ? "Nej" : "No");
+} else {
+    $displayValue = (string) $value;
+}
+
+if ($field === "selected_options" && !is_bool($value)) {
+    [$displayName, $displayValue] = $translateProductOption(
+        $item["product_id"],
+        (string) $name,
+        (string) $value
+    );
+}
 
                 $customizationsHtml .= '
                     <p style="
@@ -416,7 +490,7 @@ function sendCustomerEmail(mysqli $conn, string $orderId): bool
                         color: #666666;
                         line-height: 1.5;
                     ">
-                        <strong>' . $escape($name) . ':</strong>
+                        <strong>' . $escape($displayName) . ':</strong>
                         ' . nl2br($escape($displayValue)) . '
                     </p>
                 ';
@@ -809,6 +883,12 @@ function sendCustomerEmail(mysqli $conn, string $orderId): bool
         ];
 
         foreach ($fields as $field => $translationKey) {
+            if (
+    in_array($item["product_id"], ["KT.UT.T", "KT.UT.K", "KT.UT.S"], true) &&
+    in_array($field, ["selected_size", "selected_shape"], true)
+) {
+    continue;
+}
             if (!empty($item[$field])) {
                 $plainText .= $t[$translationKey] . ": " .
                     $item[$field] . "\n";
@@ -839,13 +919,25 @@ function sendCustomerEmail(mysqli $conn, string $orderId): bool
                     continue;
                 }
 
-                if (is_bool($value)) {
-                    $value = $value
-                        ? ($language === "sv" ? "Ja" : "Yes")
-                        : ($language === "sv" ? "Nej" : "No");
-                }
+                $displayName = (string) $name;
 
-                $plainText .= "  " . $name . ": " . $value . "\n";
+if (is_bool($value)) {
+    $displayValue = $value
+        ? ($language === "sv" ? "Ja" : "Yes")
+        : ($language === "sv" ? "Nej" : "No");
+} else {
+    $displayValue = (string) $value;
+}
+
+if ($field === "selected_options" && !is_bool($value)) {
+    [$displayName, $displayValue] = $translateProductOption(
+        $item["product_id"],
+        (string) $name,
+        (string) $value
+    );
+}
+
+$plainText .= "  " . $displayName . ": " . $displayValue . "\n";
             }
         }
 

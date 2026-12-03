@@ -55,8 +55,10 @@ export async function createOrder(
 ): Promise<CreateOrderResponse> {
   const orderItems = await Promise.all(
     items.map(async (item) => {
-      const customPhotoUrl = item.custom_photo
-        ? await uploadOrderImage(item.custom_photo)
+      const customPhoto = item.custom_sketch ?? item.custom_photo;
+
+      const customPhotoUrl = customPhoto
+        ? await uploadOrderImage(customPhoto)
         : null;
 
       const customPhotoUrls = item.custom_photos?.length
@@ -117,34 +119,31 @@ export async function createOrder(
   console.log("ORDER ITEMS:", JSON.stringify(orderItems, null, 2));
 
   const isTestEnvironment =
-  window.location.hostname === "test.bymarcel.se" ||
-  window.location.hostname === "localhost" ||
-  window.location.hostname === "127.0.0.1";
+    window.location.hostname === "test.bymarcel.se" ||
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1";
 
-const createOrderUrl = isTestEnvironment
-  ? "https://www.bymarcel.se/Server/api/create-order-test.php"
-  : "https://www.bymarcel.se/Server/api/create-order-live.php";
+  const createOrderUrl = isTestEnvironment
+    ? "https://www.bymarcel.se/Server/api/create-order-test.php"
+    : "https://www.bymarcel.se/Server/api/create-order-live.php";
 
-const response = await fetch(
-  createOrderUrl,
-  {
+  const response = await fetch(createOrderUrl, {
     method: "POST",
 
-      headers: {
-        "Content-Type": "application/json",
-      },
-
-      body: JSON.stringify({
-        customer,
-        items: orderItems,
-        discount_code: discountCode,
-        gift_card_code: giftCardCode,
-        language,
-        // customer_notes: customerNotes,
-        site_origin: window.location.origin,
-      }),
+    headers: {
+      "Content-Type": "application/json",
     },
-  );
+
+    body: JSON.stringify({
+      customer,
+      items: orderItems,
+      discount_code: discountCode,
+      gift_card_code: giftCardCode,
+      language,
+      // customer_notes: customerNotes,
+      site_origin: window.location.origin,
+    }),
+  });
 
   const data = await response.json();
 

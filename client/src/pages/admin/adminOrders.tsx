@@ -372,10 +372,22 @@ export default function AdminOrders() {
                       ),
                     )}
 
-                  {/* Kundens uppladdade bild */}
-                  {item.custom_photo_url && (
-                    <AdminCustomerImage imageUrl={item.custom_photo_url} />
-                  )}
+                  {/* Kundens uppladdade bild eller skiss */}
+                  {item.custom_photo_url &&
+                    (item.product_id.startsWith("KT.UT.") ? (
+                      <div>
+                        <p>
+                          <strong>Skiss:</strong>
+                        </p>
+
+                        <AdminCustomerImage
+                          imageUrl={item.custom_photo_url}
+                          showLabel={false}
+                        />
+                      </div>
+                    ) : (
+                      <AdminCustomerImage imageUrl={item.custom_photo_url} />
+                    ))}
 
                   {/* Kundens uppladdade bilder för bildgravyr */}
                   {item.custom_photo_urls &&

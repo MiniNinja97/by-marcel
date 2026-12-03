@@ -64,7 +64,6 @@ export default function Cart() {
 
     const shippingItems = items;
 
-    
     if (shippingItems.length === 0) {
       setShipping(0);
       setShippingLoading(false);
@@ -219,6 +218,8 @@ export default function Cart() {
       <div className="cart-layout">
         <div className="cart-items">
           {items.map((item) => {
+            const isWoodPortrait = item.product.id.startsWith("KT.UT.");
+
             const selectedVariant = item.product.variants?.find(
               (variant) => variant.id === item.variant_id,
             );
@@ -228,7 +229,7 @@ export default function Cart() {
 
             return (
               <div
-                key={`${item.product.id}-${item.variant_id}-${item.selected_background_color?.id ?? ""}-${item.selected_print_color?.id ?? ""}-${JSON.stringify(item.selected_options)}-${JSON.stringify(item.custom_texts)}-${item.additional_requests ?? ""}`}
+                key={item.cart_item_id}
                 className="cart-item"
               >
                 <div className="cart-item-img">
@@ -245,11 +246,13 @@ export default function Cart() {
                 <div className="cart-item-info">
                   <h3>{item.product.name}</h3>
 
-                  <p className="cart-item-specs">
-                    {[item.selected_size, item.selected_shape]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
+                  {!isWoodPortrait && (
+                    <p className="cart-item-specs">
+                      {[item.selected_size, item.selected_shape]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
 
                   {item.selected_background_color && (
                     <p className="cart-item-text">
@@ -340,8 +343,9 @@ export default function Cart() {
                         {item.custom_photo.name}
                       </p>
                     )}
-                  {/* Visa uppladdade bilder för bildgravyr */}
-                  {(item.product.id === "LFG.TRA" ||
+                  {/* Visa uppladdade bilder för bildgravyr och träporträtt */}
+                  {(isWoodPortrait ||
+                    item.product.id === "LFG.TRA" ||
                     item.product.id === "LFG.DEK") &&
                     item.custom_photos &&
                     item.custom_photos.length > 0 && (
@@ -355,6 +359,19 @@ export default function Cart() {
                         <CartCustomerImages files={item.custom_photos} />
                       </div>
                     )}
+
+                  {/* Visa uppladdad skiss för träporträtt */}
+                  {isWoodPortrait && item.custom_sketch && (
+                    <div className="cart-item-customer-photos">
+                      <p className="cart-item-text">
+                        {language === "sv"
+                          ? "Uppladdad skiss:"
+                          : "Uploaded sketch:"}
+                      </p>
+
+                      <CartCustomerImages files={[item.custom_sketch]} />
+                    </div>
+                  )}
 
                   <div className="cart-item-quantity">
                     {item.product.type === "gift_card" ? (

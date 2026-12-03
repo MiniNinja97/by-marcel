@@ -228,9 +228,20 @@ while ($item = $itemResult->fetch_assoc()) {
     $items[] = $item;
 
     // Produkter med en kundbild
-    if (!empty($item["custom_photo_url"])) {
-        $attachmentUrls[] = $item["custom_photo_url"];
-    }
+   if (!empty($item["custom_photo_url"])) {
+
+    $isWoodPortrait = in_array(
+        $item["product_id"],
+        ["KT.UT.T", "KT.UT.K", "KT.UT.S"],
+        true
+    );
+
+    $label = $isWoodPortrait
+        ? "Kundens skiss"
+        : "Kundens bild";
+
+    $body .= $label . ": " . $item["custom_photo_url"] . "\n";
+}
 
     // Bildgravyr med upp till tre kundbilder
     if (!empty($item["custom_photo_urls"])) {
